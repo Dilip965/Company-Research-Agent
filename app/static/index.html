@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Company Research Agent</title>
+  <style>
+    :root { color-scheme: light; font-family: "Segoe UI", system-ui, sans-serif; color: #172238; background: #f5f7fb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #fff; border-bottom: 1px solid #e5eaf2; }
+    .header-inner { max-width: 1080px; margin: auto; padding: 18px 24px; display: flex; align-items: center; gap: 12px; }
+    .logo { display: grid; place-items: center; background: #4163eb; border-radius: 12px; color: white; font-weight: 800; width: 40px; height: 40px; }
+    .brand { font-weight: 750; letter-spacing: -.02em; }
+    .tagline { color: #758096; font-size: 13px; margin-top: 2px; }
+    main { max-width: 1080px; margin: auto; padding: 58px 24px 80px; }
+    .eyebrow { color: #4163eb; font-size: 12px; letter-spacing: .12em; font-weight: 750; text-transform: uppercase; }
+    h1 { font-size: clamp(30px, 5vw, 46px); letter-spacing: -.045em; margin: 12px 0; }
+    .intro { color: #627087; max-width: 650px; line-height: 1.65; margin: 0 0 28px; }
+    .card { background: white; border: 1px solid #e4e9f2; border-radius: 18px; box-shadow: 0 12px 30px rgba(30, 48, 90, .04); }
+    .search { padding: 24px; }
+    label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+    .form-row { display: flex; gap: 12px; }
+    input { flex: 1; min-width: 0; border: 1px solid #d5deed; border-radius: 10px; padding: 14px; font: inherit; color: inherit; }
+    input:focus { outline: 3px solid #dbe3ff; border-color: #4163eb; }
+    button { border: 0; border-radius: 10px; background: #4163eb; color: white; font: inherit; font-weight: 700; padding: 14px 20px; cursor: pointer; }
+    button:hover { background: #3453ce; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .hint { margin: 12px 0 0; color: #78859a; font-size: 13px; line-height: 1.5; }
+    .status { min-height: 24px; margin: 14px 2px; font-size: 14px; color: #53627a; }
+    .status.error { color: #b42318; }
+    .results { margin-top: 16px; }
+    .results-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 24px; border-bottom: 1px solid #e9edf4; }
+    .results-header h2 { font-size: 18px; margin: 0; }
+    .results-header p { color: #78859a; font-size: 13px; margin: 5px 0 0; }
+    .secondary { background: #edf1ff; color: #3453ce; padding: 10px 14px; font-size: 13px; }
+    .secondary:hover { background: #dfe7ff; }
+    .report { overflow-wrap: anywhere; font-size: 14px; line-height: 1.8; padding: 24px; }
+    .report h2, .report h3 { margin: 24px 0 8px; line-height: 1.35; }
+    .report h2:first-child, .report h3:first-child { margin-top: 0; }
+    .report p { margin: 0 0 14px; }
+    .report li { margin-bottom: 8px; }
+    .report a { color: #3453ce; }
+    .empty { color: #78859a; line-height: 1.6; padding: 42px 24px; text-align: center; }
+    [hidden] { display: none !important; }
+    @media (max-width: 600px) {
+      main { padding-top: 38px; }
+      .form-row { flex-direction: column; }
+      .results-header { align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="logo" aria-hidden="true">R</div>
+      <div><div class="brand">Research Agent</div><div class="tagline">Company intelligence, simplified</div></div>
+    </div>
+  </header>
+  <main>
+    <div class="eyebrow">AI-powered research</div>
+    <h1>Know the company behind the name.</h1>
+    <p class="intro">Turn a company name into a structured research report with source links, covering its products, leadership, funding, and market.</p>
+
+    <form id="research-form" class="card search">
+      <label for="company">Company name</label>
+      <div class="form-row">
+        <input id="company" name="company" type="text" maxlength="200" placeholder="e.g. Microsoft" autocomplete="organization" required>
+        <button id="submit" type="submit">Generate report</button>
+      </div>
+      <p class="hint">OpenAI searches the web to generate your report. Check AI-generated facts against their sources. Model and web-search charges may apply.</p>
+    </form>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section class="card results" aria-labelledby="results-title">
+      <div class="results-header">
+        <div><h2 id="results-title">Research report</h2><p id="results-subtitle">Your findings will appear here</p></div>
+        <button id="copy" class="secondary" type="button" hidden>Copy report</button>
+      </div>
+      <div id="empty" class="empty">Enter a company above to begin your research.</div>
+      <div id="report" class="report" hidden></div>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById("research-form");
+    const company = document.getElementById("company");
+    const submit = document.getElementById("submit");
+    const status = document.getElementById("status");
+    const report = document.getElementById("report");
+    const subtitle = document.getElementById("results-subtitle");
+    const empty = document.getElementById("empty");
+    const copy = document.getElementById("copy");
+    let reportText = "";
+
+    function appendInline(parent, text) {
+      const pattern = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*([^*]+)\*\*/g;
+      let last = 0;
+      for (const match of text.matchAll(pattern)) {
+        parent.append(document.createTextNode(text.slice(last, match.index)));
+        const element = document.createElement(match[1] ? "a" : "strong");
+        element.textContent = match[1] || match[3];
+        if (match[1]) {
+          element.href = match[2];
+          element.target = "_blank";
+          element.rel = "noopener noreferrer";
+        }
+        parent.append(element);
+        last = match.index + match[0].length;
+      }
+      parent.append(document.createTextNode(text.slice(last)));
+    }
+
+    function renderReport(text) {
+      report.replaceChildren();
+      let list = null;
+      for (const line of text.split("\n")) {
+        if (!line.trim()) {
+          list = null;
+          continue;
+        }
+        const heading = line.match(/^(#{1,3})\s+(.+)$/);
+        const bullet = line.match(/^\s*[-*]\s+(.+)$/);
+        let element;
+        if (heading) {
+          list = null;
+          element = document.createElement(heading[1].length === 1 ? "h2" : "h3");
+          appendInline(element, heading[2]);
+          report.append(element);
+        } else if (bullet) {
+          if (!list) {
+            list = document.createElement("ul");
+            report.append(list);
+          }
+          element = document.createElement("li");
+          appendInline(element, bullet[1]);
+          list.append(element);
+        } else {
+          list = null;
+          element = document.createElement("p");
+          appendInline(element, line);
+          report.append(element);
+        }
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = company.value.trim();
+      if (!name) {
+        status.textContent = "Enter a company name.";
+        status.classList.add("error");
+        return;
+      }
+      status.classList.remove("error");
+      status.textContent = "Searching the web and preparing your report. This may take a minute.";
+      submit.disabled = true;
+      submit.textContent = "Researching...";
+      try {
+        const response = await fetch("/api/research", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ company: name })
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(typeof data.detail === "string" ? data.detail : "Unable to generate the report.");
+        }
+        reportText = data.report;
+        renderReport(reportText);
+        subtitle.textContent = data.company;
+        empty.hidden = true;
+        report.hidden = false;
+        copy.hidden = false;
+        status.textContent = "Report ready. A copy was saved in the data folder.";
+      } catch (error) {
+        status.textContent = error instanceof Error ? error.message : "Unable to generate the report.";
+        status.classList.add("error");
+      } finally {
+        submit.disabled = false;
+        submit.textContent = "Generate report";
+      }
+    });
+
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(reportText);
+        status.classList.remove("error");
+        status.textContent = "Report copied to clipboard.";
+      } catch {
+        status.classList.add("error");
+        status.textContent = "Could not copy the report. Select and copy the text instead.";
+      }
+    });
+  </script>
+</body>
+</html>
